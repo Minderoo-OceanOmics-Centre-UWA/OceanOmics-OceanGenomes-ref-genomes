@@ -64,13 +64,13 @@ copy_and_check() {
 }
 
 # Tar kmer directories
-rm -f success
-tar -czvf ${OG}/02-kmer-profiling/meryl/${OG}_${date}.${asm_ver}.meryl.tar.gz -C ${OG}/02-kmer-profiling/meryl ${OG}_${date}.${asm_ver}.meryl && touch success
-
-wait
+# Uses this job's own tar exit status. A shared "success" file in the working
+# directory let parallel jobs delete each other's meryl folders after a failed tar.
+tar_ok=0
+tar -czvf ${OG}/02-kmer-profiling/meryl/${OG}_${date}.${asm_ver}.meryl.tar.gz -C ${OG}/02-kmer-profiling/meryl ${OG}_${date}.${asm_ver}.meryl && tar_ok=1
 
 # Remove only if tar was successful and the file exists
-if [[ -f success ]]; then
+if [[ $tar_ok -eq 1 ]]; then
   target_dir="${OG}/02-kmer-profiling/meryl/${OG}_${date}.${asm_ver}.meryl"
   if [[ -d $target_dir ]]; then
     rm -rf "$target_dir"

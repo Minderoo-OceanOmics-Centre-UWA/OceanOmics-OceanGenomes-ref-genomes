@@ -48,11 +48,17 @@ remote_dir_ok() {
   fi
 }
 remote_file_ok() {
-  if rclone lsjson --files-only "$1" >/dev/null 2>&1 && \
-     [[ -n "$(rclone lsjson --files-only "$1" 2>/dev/null)" ]]; then
-    echo OK
-  else
+  # OK only if Acacia lists the file with a non-zero size, and, when a local copy is
+  # given and still exists, the same size as it. (rclone lsjson prints "[ ]" for a
+  # missing file, which the earlier non-empty-output test counted as present.)
+  local sz
+  sz=$(rclone lsf --files-only --format s "$1" 2>/dev/null | head -1)
+  if [[ -z "$sz" || "$sz" == "0" ]]; then
     echo MISSING
+  elif [[ -n "${2:-}" && -f "$2" && "$(stat -c %s "$2")" != "$sz" ]]; then
+    echo SIZE_MISMATCH
+  else
+    echo OK
   fi
 }
 
@@ -120,7 +126,7 @@ tail -n +2 "${CSV}" | while IFS=',' read -r sample hifi_dir hic_dir version date
 
     # meryl tar
     meryl_tar="${REMOTE_ASM}/${OG}/meryl/${OG}_${asm}.meryl.tar.gz"
-    s=$(remote_file_ok "${meryl_tar}")
+    s=$(remote_file_ok "${meryl_tar}" "${base_local}/02-kmer-profiling/meryl/${OG}_${asm}.meryl.tar.gz")
     emit "${OG}" "${asm}" "meryl_tar" "${s}" "${meryl_tar}"
 
     # assembly files
@@ -128,14 +134,15 @@ tail -n +2 "${CSV}" | while IFS=',' read -r sample hifi_dir hic_dir version date
         "p_ctg.fasta" "a_ctg.fasta" \
         "p_ctg.gfa" "a_ctg.gfa"; do
       f="${base_remote}/assembly/${OG}_${asm}.0.hifiasm.${suffix}"
-      s=$(remote_file_ok "${f}")
+      [[ ${suffix} == *.gfa ]] && lf="${base_local}/03-assembly/hifi/$(basename "${f}")" || lf="${base_local}/03-assembly/gfastats-hifi/$(basename "${f}")"
+      s=$(remote_file_ok "${f}" "${lf}")
       emit "${OG}" "${asm}" "remote:$(basename "${f}")" "${s}" "${f}"
     done
 
     # gfastats
     for suffix in "p_ctg.assembly_summary.txt" "a_ctg.assembly_summary.txt"; do
       f="${base_remote}/gfastats/${OG}_${asm}.0.hifiasm.${suffix}"
-      s=$(remote_file_ok "${f}")
+      s=$(remote_file_ok "${f}" "${base_local}/03-assembly/gfastats-hifi/$(basename "${f}")")
       emit "${OG}" "${asm}" "remote:$(basename "${f}")" "${s}" "${f}"
     done
   fi
@@ -143,10 +150,10 @@ tail -n +2 "${CSV}" | while IFS=',' read -r sample hifi_dir hic_dir version date
 done
 
 echo ""
-echo "==== MISSING ===="
-awk -F',' 'NR>1 && $4=="MISSING" {print $1 " | " $3 " | " $5}' "${REPORT}"
+echo "==== MISSING OR SIZE MISMATCH ===="
+awk -F',' 'NR>1 && $4!="OK" {print $1 " | " $3 " | " $4 " | " $5}' "${REPORT}"
 echo ""
-n_missing=$(awk -F',' 'NR>1 && $4=="MISSING"' "${REPORT}" | wc -l)
+n_missing=$(awk -F',' 'NR>1 && $4!="OK"' "${REPORT}" | wc -l)
 n_ok=$(awk -F',' 'NR>1 && $4=="OK"' "${REPORT}" | wc -l)
 echo "[$(timestamp)] Done. OK=${n_ok}  MISSING=${n_missing}"
 echo "Report: ${REPORT}"

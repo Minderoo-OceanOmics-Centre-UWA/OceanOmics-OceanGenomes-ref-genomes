@@ -1,5 +1,5 @@
 module load nextflow/24.10.0
-module load singularity/4.1.0-nompi
+module load singularity/4.3.5-nompi
 
 export NXF_HOME=/scratch/pawsey0964/$USER/.nextflow_home
 

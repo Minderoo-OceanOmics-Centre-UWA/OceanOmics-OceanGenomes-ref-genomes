@@ -369,7 +369,7 @@ else:
 #SBATCH --output={LOG_DIR}/notify_{run_name}_%j.out
 {MAIL_DIRECTIVES}
 
-module load singularity/4.1.0-slurm
+module load singularity/4.3.5-slurm
 
 # Query DB for assembly QC results; exit code 0 = results present, 1 = empty
 if singularity run {PSYCOPG2_SIF} python {QUERY_SCRIPT} \\
